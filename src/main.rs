@@ -46,6 +46,13 @@ fn init_env() {
 async fn main() {
     init_env();
 
+    let log_filter = tracing_subscriber::EnvFilter::builder()
+        .with_default_directive(tracing::level_filters::LevelFilter::INFO.into())
+        .with_regex(false)
+        .from_env()
+        .expect("RUST_LOG contains invalid logging directives");
+    tracing_subscriber::fmt().with_env_filter(log_filter).init();
+
     let token = env::var("DISCORD_TOKEN").expect("Set your DISCORD_TOKEN environment variable!");
     let prefix = env::var("PREFIX").expect("Set your PREFIX environment variable!");
 
@@ -59,8 +66,6 @@ async fn main() {
         }
         Err(why) => panic!("Could not access application info: {:?}", why),
     };
-
-    tracing_subscriber::fmt::init();
 
     let intents = GatewayIntents::non_privileged()
         | GatewayIntents::MESSAGE_CONTENT

@@ -93,6 +93,7 @@ RMusicBot is configured using environment variables:
 | `DISCORD_TOKEN` | Yes | Your Discord bot token from the [Developer Portal](https://discord.com/developers/applications) |
 | `PREFIX` | Yes | Command prefix (e.g., `~`, `!`, `.`) |
 | `DISCORD_STATUS` | Yes | Bot status message displayed in Discord |
+| `RUST_LOG` | No | Log filter, defaults to `info`. Use `info,songbird=debug,rmusicbot=debug` for voice connection diagnostics. |
 
 For development, create a `.env` file in the project root:
 
@@ -101,6 +102,30 @@ DISCORD_TOKEN=your_token_here
 PREFIX=~
 DISCORD_STATUS=Music
 ```
+
+### Troubleshooting Voice Connections
+
+If joining a voice channel fails, the warning logs include `error_details` with
+the underlying Songbird connection error and the guild/channel IDs. The short
+`establishing connection failed` message alone does not identify the cause.
+
+For additional diagnostics, set this in `.env`:
+
+```env
+RUST_LOG=info,songbird=debug,rmusicbot=debug
+```
+
+Rebuild and recreate the container to apply code and environment changes:
+
+```bash
+docker compose up -d --build --force-recreate
+docker compose logs --since 5m -f
+```
+
+Join a voice channel and issue `play` again. Inspect the warnings and nearby
+Songbird messages. Restore `RUST_LOG=info` and recreate the container after
+diagnosing the issue. Debug logs can contain connection metadata and user
+queries; redact sensitive information before sharing them.
 
 ### Discord Bot Setup
 

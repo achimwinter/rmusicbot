@@ -211,11 +211,14 @@ async fn join_channel_if_needed(ctx: Context<'_>) -> Result<(), String> {
             }
             Ok(Err(err)) => {
                 warn!(
+                    guild_id = %guild_id,
+                    channel_id = %connect_to,
+                    error_details = ?err,
                     "join_channel_if_needed: Attempt {} failed with error: {}",
                     attempt, err
                 );
                 if attempt == 3 {
-                    let err_msg = format!("Failed to join voice channel after 3 attempts. Discord may be experiencing issues. Error: {}", err);
+                    let err_msg = format!("Failed to join voice channel after 3 attempts. Check the bot logs for connection details. Error: {}", err);
                     warn!("join_channel_if_needed: {}", err_msg);
                     return Err(err_msg);
                 }
@@ -225,11 +228,13 @@ async fn join_channel_if_needed(ctx: Context<'_>) -> Result<(), String> {
             }
             Err(_) => {
                 warn!(
+                    guild_id = %guild_id,
+                    channel_id = %connect_to,
                     "join_channel_if_needed: Attempt {} timed out after 20 seconds",
                     attempt
                 );
                 if attempt == 3 {
-                    let err_msg = "Joining voice channel timed out after 3 attempts (Discord gateway unresponsive). Please try again. If this persists, check Discord's status page.";
+                    let err_msg = "Joining voice channel timed out after 3 attempts. Check the bot logs, voice permissions, and network connectivity before retrying.";
                     warn!("join_channel_if_needed: {}", err_msg);
                     return Err(err_msg.to_string());
                 }

@@ -132,13 +132,25 @@ enum UrlKind {
 fn classify_url(url: &str) -> UrlKind {
     if !url.starts_with("http") {
         UrlKind::Search
-    } else if url.contains("index") {
+    } else if is_playlist_url(url) {
         UrlKind::Playlist
     } else if url.contains("live") {
         UrlKind::Live
     } else {
         UrlKind::Direct
     }
+}
+
+/// A URL is a playlist when it carries a `list=` parameter. YouTube auto-mixes
+/// (`list=RD...`) are endless and therefore treated as single tracks.
+fn is_playlist_url(url: &str) -> bool {
+    let Some((_, query)) = url.split_once('?') else {
+        return false;
+    };
+    query
+        .split('&')
+        .filter_map(|pair| pair.strip_prefix("list="))
+        .any(|id| !id.is_empty() && !id.starts_with("RD"))
 }
 
 async fn join_channel_if_needed(ctx: Context<'_>) -> Result<(), String> {
@@ -464,6 +476,26 @@ mod tests {
         assert_eq!(
             classify_url("https://www.youtube.com/playlist?list=abc&index=1"),
             UrlKind::Playlist
+        );
+    }
+
+    #[test]
+    fn classify_url_detects_playlist_without_index() {
+        assert_eq!(
+            classify_url("https://www.youtube.com/watch?v=goLCKF0c6nY&list=PLIFLBgAnHZXtd"),
+            UrlKind::Playlist
+        );
+        assert_eq!(
+            classify_url("https://www.youtube.com/playlist?list=PLIFLBgAnHZXtd"),
+            UrlKind::Playlist
+        );
+    }
+
+    #[test]
+    fn classify_url_treats_auto_mix_as_single_track() {
+        assert_eq!(
+            classify_url("https://www.youtube.com/watch?v=vyQf9nB4eYk&list=RDvyQf9nB4eYk&start_radio=1"),
+            UrlKind::Direct
         );
     }
 

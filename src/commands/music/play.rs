@@ -6,6 +6,7 @@ use songbird::events::{Event, EventHandler as VoiceEventHandler};
 use songbird::input::YoutubeDl;
 use songbird::{Call, EventContext, Songbird, TrackEvent};
 use tokio::process::Command as TokioCommand;
+use tokio::sync::Mutex;
 use tokio::time::{timeout, Duration};
 use tracing::{debug, info, warn};
 
@@ -83,6 +84,13 @@ pub async fn play(ctx: Context<'_>, #[rest] query: Option<String>) -> CommandRes
         }
     };
 
+    // Playlists enqueue many tracks; they lock the handler per track so that
+    // commands like `skip` are not blocked until the whole playlist is queued.
+    if classify_url(&url) == UrlKind::Playlist {
+        info!("play: Playing playlist: {}", url);
+        return play_playlist(ctx, &handler_lock, &url).await;
+    }
+
     let mut handler = handler_lock.lock().await;
     debug!("play: Handler locked successfully");
 
@@ -91,10 +99,7 @@ pub async fn play(ctx: Context<'_>, #[rest] query: Option<String>) -> CommandRes
             info!("play: Searching for track: {}", url);
             search_and_play_single_track(ctx, &mut handler, &url).await?;
         }
-        UrlKind::Playlist => {
-            info!("play: Playing playlist: {}", url);
-            play_playlist(ctx, &mut handler, &url).await?;
-        }
+        UrlKind::Playlist => unreachable!("playlists are handled before locking the handler"),
         UrlKind::Live => {
             info!("play: Playing live stream: {}", url);
             play_live_stream(ctx, &mut handler, &url).await?;
@@ -337,7 +342,11 @@ async fn search_and_play_single_track(
     Ok(())
 }
 
-async fn play_playlist(ctx: Context<'_>, handler: &mut Call, playlist_url: &str) -> CommandResult {
+async fn play_playlist(
+    ctx: Context<'_>,
+    handler_lock: &Mutex<Call>,
+    playlist_url: &str,
+) -> CommandResult {
     info!("play_playlist: Processing playlist: {}", playlist_url);
     debug!("play_playlist: Running yt-dlp command");
 
@@ -390,7 +399,7 @@ async fn play_playlist(ctx: Context<'_>, handler: &mut Call, playlist_url: &str)
 
     for (idx, track_url) in track_urls.iter().cloned().enumerate() {
         let track = YoutubeDl::new(http_client.clone(), track_url.clone());
-        handler.enqueue(track.into()).await;
+        handler_lock.lock().await.enqueue(track.into()).await;
         debug!(
             "play_playlist: Enqueued track {}/{}",
             idx + 1,
